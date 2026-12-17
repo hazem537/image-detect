@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 import tkinter as tk
 from pathlib import Path
+from tkinter import filedialog
 from typing import Callable, Optional
 
 import customtkinter as ctk
@@ -71,6 +72,9 @@ class CameraStation(ctk.CTkFrame):
         self._lock_scan = ctk.BooleanVar(value=False)
         self._cam_label = ctk.StringVar(value="No cameras")
         self._model_choice = ctk.StringVar(value="Fast (YOLOv8n)")
+        self._source = ctk.StringVar(value="Camera")
+        self._loop_video = ctk.BooleanVar(value=True)
+        self._video_path: Optional[str] = None
 
         self._build()
 
@@ -90,6 +94,19 @@ class CameraStation(ctk.CTkFrame):
         )
         self.title_lbl.pack(side="left", padx=(0, 10))
 
+        self.source_menu = ctk.CTkOptionMenu(
+            bar,
+            values=["Camera", "Video"],
+            variable=self._source,
+            command=self._on_source,
+            width=92,
+            fg_color=BRASS_DARK,
+            button_color=BRASS,
+            button_hover_color=BRASS_DARK,
+            text_color="#1b1814",
+        )
+        self.source_menu.pack(side="left", padx=4)
+
         self.camera_menu = ctk.CTkOptionMenu(
             bar,
             values=["No cameras"],
@@ -101,6 +118,10 @@ class CameraStation(ctk.CTkFrame):
             text_color="#1b1814",
         )
         self.camera_menu.pack(side="left", padx=4)
+        self.video_btn = ctk.CTkButton(
+            bar, text="Open video", width=96, fg_color=BRASS_DARK, command=self._pick_video
+        )
+        self.video_btn.pack(side="left", padx=4)
 
         self.model_menu = ctk.CTkOptionMenu(
             bar,
@@ -136,6 +157,10 @@ class CameraStation(ctk.CTkFrame):
             bar, text="Lock scan", variable=self._lock_scan, width=90, text_color=MUTED,
             fg_color=BRASS, hover_color=BRASS_DARK,
         ).pack(side="left", padx=4)
+        ctk.CTkCheckBox(
+            bar, text="Loop video", variable=self._loop_video, width=100, text_color=MUTED,
+            fg_color=BRASS, hover_color=BRASS_DARK,
+        ).pack(side="left", padx=4)
 
         self.preview = tk.Canvas(self, bg=CANVAS, highlightthickness=0, cursor="crosshair")
         self.preview.grid(row=1, column=0, sticky="nsew", padx=10, pady=4)
@@ -144,7 +169,7 @@ class CameraStation(ctk.CTkFrame):
         self.preview.bind("<ButtonRelease-1>", self._on_release)
         self.preview.create_text(
             16, 16, anchor="nw", fill=MUTED, font=("Segoe UI", 12),
-            text=f"{self.title}: start camera, then drag a scan box. Distinct cards only.",
+            text=f"{self.title}: Camera or Video, then drag a scan box. Distinct cards only.",
         )
 
         foot = ctk.CTkFrame(self, fg_color="transparent")
@@ -173,6 +198,28 @@ class CameraStation(ctk.CTkFrame):
         current = self._cam_label.get()
         if current not in labels:
             self._cam_label.set(labels[0])
+
+    def _on_source(self, value: str) -> None:
+        if value == "Video" and not self._video_path:
+            self._pick_video()
+
+    def _pick_video(self) -> None:
+        path = filedialog.askopenfilename(
+            parent=self.winfo_toplevel(),
+            title=f"{self.title} — open video",
+            filetypes=[
+                ("Video", "*.mp4 *.avi *.mkv *.mov *.webm *.m4v *.wmv"),
+                ("All files", "*.*"),
+            ],
+        )
+        if not path:
+            return
+        self._video_path = path
+        self._source.set("Video")
+        name = Path(path).name
+        self.meta_lbl.configure(text=f"video ready: {name}")
+        if self._on_status:
+            self._on_status(f"{self.title} video: {name}")
 
     def _on_model(self, value: str) -> None:
         variant = MODELS.get(value, "nano")
@@ -203,23 +250,35 @@ class CameraStation(ctk.CTkFrame):
         if self.running:
             self.stop()
             return
-        idx = self._selected_index()
-        if idx is None:
-            self.meta_lbl.configure(text="pick a camera")
-            return
-        if idx in self._busy_indexes():
-            self.meta_lbl.configure(text="camera already in use")
-            return
-        if not self.camera.open(idx):
-            self.meta_lbl.configure(text=f"failed to open {idx}")
-            return
+        if self._source.get() == "Video":
+            if not self._video_path:
+                self._pick_video()
+            if not self._video_path:
+                self.meta_lbl.configure(text="pick a video")
+                return
+            if not self.camera.open_video(self._video_path, loop=bool(self._loop_video.get())):
+                self.meta_lbl.configure(text="failed to open video")
+                return
+            live_note = f"video {Path(self._video_path).name}"
+        else:
+            idx = self._selected_index()
+            if idx is None:
+                self.meta_lbl.configure(text="pick a camera")
+                return
+            if idx in self._busy_indexes():
+                self.meta_lbl.configure(text="camera already in use")
+                return
+            if not self.camera.open(idx):
+                self.meta_lbl.configure(text=f"failed to open {idx}")
+                return
+            live_note = f"cam {idx} live"
         self.running = True
         self._frozen = False
         self._skip = 0
         self.smoother.reset()
         self.start_btn.configure(text="Stop", fg_color=STOP, hover_color="#6e3128")
         self.freeze_btn.configure(state="normal")
-        self.meta_lbl.configure(text=f"cam {idx} live")
+        self.meta_lbl.configure(text=live_note)
 
     def stop(self) -> None:
         self.running = False
@@ -261,11 +320,17 @@ class CameraStation(ctk.CTkFrame):
         else:
             ok, frame = self.camera.read()
             if not ok or frame is None:
+                if self.camera.kind == "video" and not self.camera.loop:
+                    self.meta_lbl.configure(text="video ended")
+                    self._frozen = True
+                    self.freeze_btn.configure(text="Resume")
+                    return
                 self.meta_lbl.configure(text="frame grab failed")
                 return
             if self._frozen:
                 self._frozen_frame = frame.copy()
 
+        self.camera.loop = bool(self._loop_video.get())
         if self._mirror.get():
             frame = cv2.flip(frame, 1)
 
@@ -297,7 +362,7 @@ class CameraStation(ctk.CTkFrame):
         else:
             names = "No cards"
         self.cards_lbl.configure(text=names)
-        self.meta_lbl.configure(text=f"{len(cards)} cards  ·  {self._fps:.0f} FPS")
+        self.meta_lbl.configure(text=f"{self.camera.label}  ·  {len(cards)} cards  ·  {self._fps:.0f} FPS")
 
     def _show(self, display: np.ndarray) -> None:
         rgb = bgr_to_rgb_preview(display, max_width=900)

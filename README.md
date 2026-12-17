@@ -13,7 +13,9 @@ Performance controls (right panel):
 - **Detect size**: 416 / 640 / 960
 - **Detect every N frames**: 1 = every frame (heavy); 3–5 = smoother live video
 
-Draw a **scan area** on the live camera (click-drag). The app only reads cards inside that box, which usually gives a cleaner result.
+Draw a **scan area** on the live camera or video (click-drag). The app only reads cards inside that box, which usually gives a cleaner result.
+
+Each seat can use **Camera** or **Video** (mp4 / avi / mkv / mov). **Loop video** repeats the clip so detection keeps running.
 
 ## Device requirements
 
@@ -88,11 +90,12 @@ Files:
 
 ## How to use
 
-1. Mode **YOLO**, model **Fast (YOLOv8n)** for a light start.
-2. Choose a camera and click **Start**.
-3. **Drag on the video** to draw the scan box around the cards.
-4. Tune speed: lighting Off, detect every 3 frames, size 640.
-5. For max accuracy: Accurate model, lighting On, detect every 1 frame, size 960.
+1. Each seat: source **Camera** or **Video**.
+2. For video: **Open video**, then **Start** (tick Loop video to repeat).
+3. For camera: pick the webcam and **Start**.
+4. **Drag on the preview** to draw the scan box around the cards.
+5. Tune speed: lighting Off, detect every 3 frames, size 640.
+6. For max accuracy: Accurate model, lighting On, detect every 1 frame, size 960.
 
 ## Tips for better results
 

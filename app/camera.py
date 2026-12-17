@@ -68,10 +68,22 @@ class CameraStream:
         self._cap: Optional[cv2.VideoCapture] = None
         self.index: Optional[int] = None
         self.backend: Optional[int] = None
+        self.path: Optional[str] = None
+        self.kind: str = "camera"  # camera | video
+        self.loop: bool = True
 
     @property
     def is_open(self) -> bool:
         return self._cap is not None and self._cap.isOpened()
+
+    @property
+    def label(self) -> str:
+        if self.kind == "video" and self.path:
+            name = os.path.basename(self.path)
+            return f"video {name}"
+        if self.index is not None:
+            return f"cam {self.index}"
+        return "idle"
 
     def open(self, index: int, width: int = 1280, height: int = 720) -> bool:
         self.close()
@@ -93,13 +105,40 @@ class CameraStream:
             self._cap = cap
             self.index = index
             self.backend = backend
+            self.path = None
+            self.kind = "camera"
             return True
         return False
+
+    def open_video(self, path: str, loop: bool = True) -> bool:
+        self.close()
+        cap = cv2.VideoCapture(path)
+        if not cap.isOpened():
+            cap.release()
+            return False
+        ok, frame = cap.read()
+        if not ok or frame is None:
+            cap.release()
+            return False
+        cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+        self._cap = cap
+        self.path = path
+        self.kind = "video"
+        self.loop = loop
+        self.index = None
+        self.backend = None
+        return True
 
     def read(self):
         if not self.is_open or self._cap is None:
             return False, None
-        return self._cap.read()
+        ok, frame = self._cap.read()
+        if ok and frame is not None:
+            return True, frame
+        if self.kind == "video" and self.loop:
+            self._cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+            return self._cap.read()
+        return False, None
 
     def close(self) -> None:
         if self._cap is not None:
@@ -107,3 +146,5 @@ class CameraStream:
             self._cap = None
             self.index = None
             self.backend = None
+            self.path = None
+            self.kind = "camera"

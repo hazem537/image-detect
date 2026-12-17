@@ -66,7 +66,7 @@ class CardDetectorApp(ctk.CTk):
         ).pack(anchor="w")
         ctk.CTkLabel(
             left,
-            text="Four seats · each camera picks its own model · distinct cards → p1–p4",
+            text="Four seats · camera or video file per seat · distinct cards → p1–p4",
             text_color=MUTED,
             font=ctk.CTkFont(size=12),
         ).pack(anchor="w")

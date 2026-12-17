@@ -23,6 +23,8 @@ def empty_player(player_id: str) -> dict[str, Any]:
         "count": 0,
         "items": [],
         "camera": None,
+        "source": None,
+        "video": None,
         "model": None,
         "live": False,
     }
@@ -62,6 +64,8 @@ def build_table(stations) -> dict[str, Any]:
             "count": len(names),
             "items": items,
             "camera": station.camera_index,
+            "source": getattr(station.camera, "kind", "camera"),
+            "video": getattr(station.camera, "path", None),
             "model": station.model_label,
             "live": bool(station.running),
             "remaining": names,
