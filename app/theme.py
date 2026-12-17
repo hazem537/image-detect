@@ -1,0 +1,13 @@
+"""Table-felt visual tokens for the desktop detector."""
+
+BG = "#1b1814"
+PANEL = "#26221c"
+FELT = "#1e2b24"
+BRASS = "#c4a574"
+BRASS_DARK = "#8f734c"
+INK = "#f3eee6"
+MUTED = "#b7ae9f"
+LINE = "#3a342c"
+GO = "#3d6b4f"
+STOP = "#8a3e32"
+CANVAS = "#121410"
